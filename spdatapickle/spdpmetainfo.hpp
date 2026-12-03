@@ -6,6 +6,8 @@
 #ifndef __spdpmetainfo_hpp__
 #define __spdpmetainfo_hpp__
 
+#include <stddef.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -26,13 +28,14 @@ enum {
 
 	eTypeSPDPFloat,
 	eTypeSPDPDouble,
+	eTypeSPDPFixedBytes,  /* inline char[N], not a NUL-terminated string */
 
 	eTypeSPDPBuiltin = 256,
 
 	eTypeSPDPUserDefine = 512
 };
 
-#define SP_DP_FIELD_OFFSET(type,field) ((int)&(((type *)0)->field))
+#define SP_DP_FIELD_OFFSET(type,field) ((int)offsetof(type,field))
 #define SP_DP_ARRAY_SIZE(array)        ((int)(sizeof(array)/sizeof(array[0])))
 
 typedef struct tagSP_DPMetaField {

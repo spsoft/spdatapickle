@@ -3,6 +3,7 @@
  * For license terms, see the file COPYING along with this library.
  */
 
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/stat.h>
@@ -85,12 +86,24 @@ int SP_DPXmlUtils :: parse( const char * xmlFile, SP_DPSyntaxTree * syntaxTree )
 
 		SP_DPSyntaxStruct structure;
 		ret = parseStruct( children->get(i), &structure );
-		if( ret >= 0 ) {
-			if( 0 == ret ) syntaxTree->getStructList()->push_back( structure );
-			ret = 0;
-		} else {
+		if( 0 == ret ) {
+			syntaxTree->getStructList()->push_back( structure );
+			continue;
+		}
+		if( ret < 0 ) {
 			fprintf( stderr, "Invalid xml file: struct element\n" );
 			break;
+		}
+
+		SP_DPSyntaxFunction function;
+		ret = parseFunction( children->get(i), &function );
+		if( 0 == ret ) {
+			syntaxTree->getFunctionList()->push_back( function );
+		} else if( ret < 0 ) {
+			fprintf( stderr, "Invalid xml file: function element\n" );
+			break;
+		} else {
+			ret = 0;
 		}
 	}
 
@@ -121,6 +134,21 @@ int SP_DPXmlUtils :: parseField( SP_XmlNode * xmlNode, SP_DPSyntaxField * field 
 	if( NULL != arraySize ) field->setArraySize( atoi( arraySize ) );
 	if( NULL != referTo ) field->setReferTo( referTo );
 	if( NULL != required ) field->setRequired( atoi( required ) );
+
+	const char * format = element->getAttrValue( "format" );
+	if( NULL != format ) {
+		// These sizes are stored as signed shorts in SP_DPMetaField_t.
+		char * end = NULL;
+		long capacity = arraySize ? strtol( arraySize, &end, 10 ) : 0;
+		if( NULL == type || 0 != strcmp( type, "char" ) || capacity <= 0
+				|| capacity > SHRT_MAX || *end != '\0'
+				|| ( referTo && *referTo )
+				|| ( 0 != strcmp( format, "text" ) && 0 != strcmp( format, "bytes" ) ) ) {
+			fprintf( stderr, "Invalid format='%s' on field '%s': expected text or bytes on fixed char array\n", format, name );
+			return -1;
+		}
+		field->setFixedBytes( 0 == strcmp( format, "bytes" ) );
+	}
 
 	return NULL != type ? 0 : -1;
 }
@@ -171,5 +199,56 @@ int SP_DPXmlUtils :: parseStruct( SP_XmlNode * xmlNode, SP_DPSyntaxStruct * stru
 	}
 
 	return ret;
+}
+
+int SP_DPXmlUtils :: parseFunction( SP_XmlNode * xmlNode, SP_DPSyntaxFunction * function )
+{
+	if( SP_XmlNode::eELEMENT != xmlNode->getType() ) return -1;
+
+	SP_XmlElementNode * element = (SP_XmlElementNode*)xmlNode;
+	if( 0 != strcmp( "function", element->getName() ) ) return 1;
+
+	const char * name = element->getAttrValue( "name" );
+	if( NULL == name || '\0' == name[0] ) {
+		fprintf( stderr, "Invalid xml file: function name miss\n" );
+		return -1;
+	}
+	function->setName( name );
+
+	int hasRequest = 0, hasResponse = 0;
+	const SP_XmlNodeList * children = element->getChildren();
+	for( int i = 0; i < children->getLength(); i++ ) {
+		if( SP_XmlNode::eELEMENT != children->get(i)->getType() ) continue;
+
+		SP_XmlElementNode * child = (SP_XmlElementNode*)children->get(i);
+		int isRequest = 0 == strcmp( "request", child->getName() );
+		int isResponse = 0 == strcmp( "response", child->getName() );
+		if( ! isRequest && ! isResponse ) {
+			fprintf( stderr, "Invalid xml file: function %s child %s\n",
+					name, child->getName() );
+			return -1;
+		}
+
+		const char * type = child->getAttrValue( "type" );
+		if( NULL == type || '\0' == type[0] ) {
+			fprintf( stderr, "Invalid xml file: function %s %s type miss\n",
+					name, isRequest ? "request" : "response" );
+			return -1;
+		}
+		if( isRequest ) {
+			function->setRequestType( type );
+			hasRequest = 1;
+		} else {
+			function->setResponseType( type );
+			hasResponse = 1;
+		}
+	}
+
+	if( ! hasRequest || ! hasResponse ) {
+		fprintf( stderr, "Invalid xml file: function %s request|response miss\n", name );
+		return -1;
+	}
+
+	return 0;
 }
 

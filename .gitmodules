@@ -1,0 +1,6 @@
+[submodule "spjson"]
+	path = spjson
+	url = https://github.com/spsoft/spjson.git
+[submodule "spxml"]
+	path = spxml
+	url = https://github.com/spsoft/spxml.git

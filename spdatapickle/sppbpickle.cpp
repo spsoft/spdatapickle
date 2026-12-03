@@ -93,7 +93,9 @@ int SP_ProtoBufPickle :: pickleBaseType( void * structure, SP_DPMetaStruct_t * m
 	if( field->mIsPtr ) {
 		if( field->mArraySize <= 0 ) ptr = *(void**)ptr;
 
-		if( eTypeSPDPChar == field->mType ) {
+		if( eTypeSPDPFixedBytes == field->mType ) {
+			encoder->addBinary( field->mId, (char*)ptr, field->mArraySize );
+		} else if( eTypeSPDPChar == field->mType ) {
 			if( '\0' == field->mReferTo[0] ) {
 				encoder->addBinary( field->mId, (char*)ptr, strlen( (char*)ptr ) );
 			} else {
@@ -296,10 +298,14 @@ int SP_ProtoBufPickle :: unpickleBaseType( void * node, SP_DPMetaStruct_t * meta
 	void * ptr = base + field->mOffset;
 
 	if( field->mIsPtr ) {
+		if( eTypeSPDPFixedBytes == field->mType && pair->mWireType != SP_ProtoBufDecoder::eWireBinary ) return -1;
 		const char * buffer = pair->mBinary.mBuffer;
 		int len = pair->mBinary.mLen;
 
-		if( eTypeSPDPChar == field->mType ) {
+		if( eTypeSPDPFixedBytes == field->mType ) {
+			if( len != field->mArraySize ) return -1;
+			memcpy( ptr, buffer, len );
+		} else if( eTypeSPDPChar == field->mType ) {
 			if( field->mArraySize > 0 ) {
 				len = len > field->mArraySize ? field->mArraySize : len;
 				strncpy( (char*)ptr, buffer, len );

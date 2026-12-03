@@ -20,6 +20,8 @@ public:
 	SP_DPCodeRender( SP_DPNameRender * nameRender );
 	~SP_DPCodeRender();
 
+	void getOutputFileName( SP_DPSyntaxTree * syntaxTree, char * filename, int size );
+
 	void generateHeader( SP_DPSyntaxTree * syntaxTree, FILE * writer );
 
 	void generateCpp( SP_DPSyntaxTree * syntaxTree, FILE * writer );

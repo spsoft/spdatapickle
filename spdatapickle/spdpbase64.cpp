@@ -13,6 +13,16 @@ static const char base64i[81] = "\76XXX\77\64\65\66\67\70\71\72\73\74\75XXXXXXX\
 
 SP_DPBase64EncodedBuffer :: SP_DPBase64EncodedBuffer( const void * plainBuffer, size_t len )
 {
+	encode( plainBuffer, len, false );
+}
+
+SP_DPBase64EncodedBuffer :: SP_DPBase64EncodedBuffer( const void * plainBuffer, size_t len, bool unsignedTail )
+{
+	encode( plainBuffer, len, unsignedTail );
+}
+
+void SP_DPBase64EncodedBuffer :: encode( const void * plainBuffer, size_t len, bool unsignedTail )
+{
 	mLength = len * 4 / 3 + 16;
 	mBuffer = (char*)malloc( mLength );
 
@@ -36,8 +46,9 @@ SP_DPBase64EncodedBuffer :: SP_DPBase64EncodedBuffer( const void * plainBuffer, 
 	t[0] = '\0';
 	if (n > 0) {
 		m = 0;
-		for (i = 0; i < n; i++)
-			m = (m << 8) | *s++;
+		// Preserve legacy counted-buffer output; fixed bytes use unsigned octets.
+		for (i = 0; i < n; i++, s++)
+			m = (m << 8) | (unsignedTail ? (unsigned char)*s : *s);
 		for (; i < 3; i++)
 			m <<= 8;
 		for (i++; i > 0; m >>= 6)
@@ -122,6 +133,20 @@ SP_DPBase64DecodedBuffer :: SP_DPBase64DecodedBuffer( const char * encodedBuffer
 		}
 		if (n) *n += 3 * 256;
 	}
+}
+
+int SP_DPBase64DecodedBuffer :: decodeFixed( const char * text, void * dest, size_t size )
+{
+	// Fixed bytes have an exact encoded length and padding. Do not partially
+	// overwrite the array if the payload is malformed or the wrong size.
+	size_t len = ( size + 2 ) / 3 * 4;
+	if( NULL == text || strlen( text ) != len ) return -1;
+	size_t digits = ( size * 8 + 5 ) / 6;
+	if( strspn( text, base64o ) != digits || strspn( text + digits, "=" ) != len - digits ) return -1;
+	SP_DPBase64DecodedBuffer decoded( text, len );
+	if( decoded.getLength() != size ) return -1;
+	memcpy( dest, decoded.getBuffer(), size );
+	return 0;
 }
 
 SP_DPBase64DecodedBuffer :: ~SP_DPBase64DecodedBuffer()

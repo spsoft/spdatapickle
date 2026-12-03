@@ -50,13 +50,16 @@ int main( int argc, char * argv[] )
 	const char * outputDir = argv[2];
 
 	SP_DPSyntaxTree syntaxTree;
-	SP_DPXmlUtils::parse( xmlFile, &syntaxTree );
+	if( 0 != SP_DPXmlUtils::parse( xmlFile, &syntaxTree ) ) {
+		fprintf( stderr, "spxml2struct: Failed to parse %s\n", xmlFile );
+		return 1;
+	}
 
 	SP_DPNameRender nameRender( syntaxTree.getPrefix() );
 	SP_DPCodeRender codeRender( &nameRender );
 
 	char filename[ 256 ] = { 0 }, tmp[ 128 ] = { 0 };
-	nameRender.getFileName( syntaxTree.getName(), tmp, sizeof( tmp ) );
+	codeRender.getOutputFileName( &syntaxTree, tmp, sizeof( tmp ) );
 
 	// header file
 	{

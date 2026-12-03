@@ -3,368 +3,223 @@
  * For license terms, see the file COPYING along with this library.
  */
 
-#include <string.h>
-#include <stdlib.h>
 #include <ctype.h>
-#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
-#include "dp_xyzaddrbookstruct.hpp"
+#include "dp_xyzaddrbookclass.hpp"
 
-#include "spdatapickle/spdpmetautils.hpp"
+#define CHECK( expr ) do { \
+	if( !( expr ) ) { \
+		fprintf( stderr, "%s:%d: failed: %s\n", __FILE__, __LINE__, #expr ); \
+		exit( EXIT_FAILURE ); \
+	} \
+} while( 0 )
 
-#include "spxml/spxmlutils.hpp"
-#include "spjson/spjsonutils.hpp"
+static const char * const types[] = { "home", "work" };
+static const char * const addresses[] = {
+	"home <home@foo.bar>", "work <work@foo.bar>", "school <school@foo.bar>"
+};
+static const char * const phones[] = { "861012345678", "862012345678" };
+static const char imageBytes[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
+static const int32_t luckyNumbers[] = { 16, 8, 6, 88 };
+
+static bool sameText( const char * actual, const char * expected )
+{
+	return NULL != actual && 0 == strcmp( actual, expected );
+}
 
 void printBuffer( SP_XmlStringBuffer * buffer )
 {
 	const char * pos = buffer->getBuffer();
 	int size = buffer->getSize();
+	CHECK( NULL != pos && size > 0 );
 
-	int isPrint = 1;
 	for( int i = 0; i < size; i++ ) {
-		if( ! isprint( pos[i] ) && ! isspace( pos[i] ) ) {
-			isPrint = 0;
-			break;
+		unsigned char ch = pos[i];
+		if( ! isprint( ch ) && ! isspace( ch ) ) {
+			printf( "<binary buffer, size %d>\n", size );
+			return;
 		}
 	}
-
-	if( isPrint ) {
-		printf( "len %d\n%s\n\n", size, pos );
- 	} else {
-		printf( "<binary buffer, size %d>\n", size );
-	}
+	printf( "len %d\n%.*s\n\n", size, size, pos );
 }
 
-void testEmail( XYZAddrbookPickle * pickle )
+void testEmail( XYZAddrbookPickle & pickle )
 {
-	XYZEmail_t email;
-	memset( &email, 0, sizeof( email ) );
-
-	strncpy( email.mType, "work", sizeof( email.mType ) - 1 );
-	email.mAddress = strdup( "foo <foo@bar.com>" );
+	XYZEmail email;
+	email.setType( types[1] );
+	email.setAddress( "foo <foo@bar.com>" );
 
 	SP_XmlStringBuffer buffer;
-
-	pickle->pickle( &email, &buffer );
-
+	CHECK( 0 == pickle.pickle( email.getImpl(), &buffer ) );
 	printBuffer( &buffer );
-
-	pickle->freeFields( email );
 }
 
-void testPhoneNumber( XYZAddrbookPickle * pickle )
+void testPhoneNumber( XYZAddrbookPickle & pickle )
 {
-	XYZPhoneNumber_t phoneNumber;
-	memset( &phoneNumber, 0, sizeof( phoneNumber ) );
-
-	strncpy( phoneNumber.mType, "home", sizeof( phoneNumber.mType ) - 1 );
-	phoneNumber.mPrimary = -1;
-	phoneNumber.mContent = strdup( "12345678" );
+	XYZPhoneNumber phone;
+	phone.setType( types[0] );
+	phone.setPrimary( -1 );
+	phone.setContent( "12345678" );
 
 	SP_XmlStringBuffer buffer;
-	pickle->pickle( &phoneNumber, &buffer );
-
+	CHECK( 0 == pickle.pickle( phone.getImpl(), &buffer ) );
 	printBuffer( &buffer );
-
-	SP_DPAlloc alloc( gXYZAddrbookMetaInfo );
-	alloc.free( &phoneNumber, sizeof( phoneNumber ), eTypeXYZPhoneNumber );
 }
 
-void initContact( XYZContact_t * contact )
+void initContact( XYZContact & contact )
 {
-	memset( contact, 0, sizeof( *contact ) );
+	contact.setName( "foobar" );
+	SP_DPBuffer image( contact.getImage() );
+	image.setBuffer( imageBytes, sizeof( imageBytes ) );
 
-	contact->mName = strdup( "foobar" );
-	contact->mImage.mSize = 10;
-	contact->mImage.mBuffer = (char*)malloc( contact->mImage.mSize );
-	for( int i = 0; i < contact->mImage.mSize; i++ ) {
-		contact->mImage.mBuffer[ i ] = i;
+	for( int i = 0; i < 2; i++ ) {
+		XYZEmail email;
+		email.setType( types[i] );
+		email.setAddress( addresses[i] );
+		CHECK( 0 == contact.getEmailList()->append( &email ) );
+
+		XYZPhoneNumber phone;
+		phone.setType( types[i] );
+		phone.setPrimary( 0 == i ? 1 : 0 );
+		phone.setContent( phones[i] );
+		CHECK( 0 == contact.getPhoneList()->append( &phone ) );
 	}
 
-	contact->mEmailCount = 2;
-	{
-		XYZEmail_t * list = (XYZEmail_t*)calloc( sizeof( XYZEmail_t ), 2 );
-		strncpy( list[0].mType, "home", sizeof( list[0].mType ) - 1 );
-		list[0].mAddress = strdup( "home <home@foo.bar>" );
-		strncpy( list[1].mType, "work", sizeof( list[1].mType ) - 1 );
-		list[1].mAddress = strdup( "work <work@foo.bar>" );
-		contact->mEmailList = list;
-	}
-
-	contact->mPhoneCount = 2;
-	{
-		XYZPhoneNumber_t * list = (XYZPhoneNumber_t*)calloc( sizeof( XYZPhoneNumber_t ), 2 );
-		strncpy( list[0].mType, "home", sizeof( list[0].mType ) - 1 );
-		list[0].mPrimary = 1;
-		list[0].mContent = strdup( "861012345678" );
-		strncpy( list[1].mType, "work", sizeof( list[1].mType ) - 1 );
-		list[1].mPrimary = 0;
-		list[1].mContent = strdup( "862012345678" );
-
-		contact->mPhoneList = list;
-	}
-
-	contact->mLuckNumber.mList = (int*)calloc( sizeof( int ), 4 );
-	contact->mLuckNumber.mCount = 4;
-	{
-		contact->mLuckNumber.mList[0] = 16;
-		contact->mLuckNumber.mList[1] = 8;
-		contact->mLuckNumber.mList[2] = 6;
-		contact->mLuckNumber.mList[3] = 88;
-	}
+	SP_DPInt32List numbers( contact.getLuckNumber() );
+	numbers.setList( luckyNumbers, 4 );
 }
 
-void testContact( XYZAddrbookPickle * pickle )
+void testContact( XYZAddrbookPickle & pickle )
 {
-	XYZContact_t contact;
-
-	initContact( &contact );
+	XYZContact contact;
+	initContact( contact );
 
 	SP_XmlStringBuffer buffer;
-
-	pickle->pickle( &contact, &buffer );
-
+	CHECK( 0 == pickle.pickle( contact.getImpl(), &buffer ) );
 	printBuffer( &buffer );
-
-	pickle->freeFields( contact );
 }
 
-void testUnpickle( XYZAddrbookPickle * pickle )
+void testUnpickle( XYZAddrbookPickle & pickle )
 {
-	XYZContact_t org;
-
-	initContact( &org );
+	XYZContact org;
+	initContact( org );
 
 	SP_XmlStringBuffer buffer;
-
-	pickle->pickle( &org, &buffer );
-
+	CHECK( 0 == pickle.pickle( org.getImpl(), &buffer ) );
 	printBuffer( &buffer );
 
-	XYZContact_t contact;
-	memset( &contact, 0, sizeof( contact ) );
-
-	int ret = pickle->unpickle( &buffer, &contact );
-
+	XYZContact contact;
+	int ret = pickle.unpickle( &buffer, contact.getImpl() );
 	printf( "Unpickle %d\n\n", ret );
+	CHECK( 0 == ret );
 
-	if( 0 != ret ) {
-		printf( "Unpickle fail\n" );
-		return;
-	}
-
-	int i = 0;
-
-	printf( "name %s\n", contact.mName );
-	printf( "image.size %d\n", contact.mImage.mSize );
+	CHECK( sameText( contact.getName(), "foobar" ) );
+	printf( "name %s\n", contact.getName() );
+	SP_DPBuffer image( contact.getImage() );
+	int32_t size = 0;
+	const char * data = image.getBuffer( size );
+	printf( "image.size %d\n", size );
+	CHECK( size == sizeof( imageBytes ) && NULL != data );
+	CHECK( 0 == memcmp( data, imageBytes, sizeof( imageBytes ) ) );
 	printf( "image.buffer: " );
-	for( i = 0; i < contact.mImage.mSize; i++ ) {
-		printf( "%d ", contact.mImage.mBuffer[i] );
-	}
+	for( int i = 0; i < size; i++ ) printf( "%d ", data[i] );
 	printf( "\n" );
 
-	printf( "email.count %d\n", contact.mEmailCount );
-	for( i = 0; i < contact.mEmailCount; i++ ) {
-		XYZEmail_t * email = contact.mEmailList + i;
-		printf( "email#%d: %s, %s\n", i, email->mAddress, email->mType );
+	XYZEmail_Fake_Vector * emails = contact.getEmailList();
+	printf( "email.count %d\n", emails->getCount() );
+	CHECK( 2 == emails->getCount() );
+	for( int i = 0; i < emails->getCount(); i++ ) {
+		XYZEmail * email = emails->getItem( i );
+		CHECK( NULL != email && sameText( email->getAddress(), addresses[i] ) );
+		CHECK( sameText( email->getType(), types[i] ) );
+		printf( "email#%d: %s, %s\n", i, email->getAddress(), email->getType() );
 	}
 
-	printf( "phone.count %d\n", contact.mPhoneCount );
-	for( i = 0; i < contact.mPhoneCount; i++ ) {
-		XYZPhoneNumber_t * phone = contact.mPhoneList + i;
-		printf( "phone#%d: %s, %s, %d\n", i, phone->mContent, phone->mType, phone->mPrimary );
+	XYZPhoneNumber_Fake_Vector * phonesList = contact.getPhoneList();
+	printf( "phone.count %d\n", phonesList->getCount() );
+	CHECK( 2 == phonesList->getCount() );
+	for( int i = 0; i < phonesList->getCount(); i++ ) {
+		XYZPhoneNumber * phone = phonesList->getItem( i );
+		CHECK( NULL != phone && sameText( phone->getContent(), phones[i] ) );
+		CHECK( sameText( phone->getType(), types[i] ) );
+		CHECK( phone->getPrimary() == ( 0 == i ? 1 : 0 ) );
+		printf( "phone#%d: %s, %s, %d\n", i, phone->getContent(), phone->getType(), phone->getPrimary() );
 	}
 
-	printf( "luck.number.count %d\n", contact.mLuckNumber.mCount );
-	for( i = 0; i < contact.mLuckNumber.mCount; i++ ) {
-		printf( "number#%d: %d\n", i, contact.mLuckNumber.mList[i] );
+	SP_DPInt32List numbers( contact.getLuckNumber() );
+	int32_t count = 0;
+	const int32_t * list = numbers.getList( count );
+	printf( "luck.number.count %d\n", count );
+	CHECK( 4 == count && NULL != list );
+	for( int i = 0; i < count; i++ ) {
+		CHECK( list[i] == luckyNumbers[i] );
+		printf( "number#%d: %d\n", i, list[i] );
 	}
-
-	SP_DPAlloc alloc( gXYZAddrbookMetaInfo );
-	alloc.free( &contact, sizeof( contact ), eTypeXYZContact );
-	alloc.free( &org, sizeof( org ), eTypeXYZContact );
 }
 
-//===================================================================
-
-class XYZEmail {
-public:
-	XYZEmail();
-	~XYZEmail();
-
-	XYZEmail( const XYZEmail & other );
-
-	XYZEmail( XYZEmail_t * impl );
-
-	void copyTo( XYZEmail_t * impl ) const;
-
-	XYZEmail & operator=( const XYZEmail & other );
-
-	XYZEmail_t * getImpl() const;
-
-	char * getType() const;
-
-	void setAddress( const char * mAddress );
-	const char * getAddress() const;
-
-	void setNickname( const char * mNickname );
-	const char * getNickname() const;
-
-private:
-	XYZEmail_t * mImpl;
-	int mOwner;
-};
-
-XYZEmail :: XYZEmail()
+void testDeepCopy( XYZAddrbookPickle & pickle )
 {
-	mImpl = (XYZEmail_t*)calloc( sizeof( XYZEmail_t ), 1 );
-	mOwner = 1;
-}
-
-XYZEmail :: ~XYZEmail()
-{
-	if( mOwner ) {
-		XYZAddrbookPickle::freeFields( *mImpl );
-		free( mImpl );
-	}
-	mImpl = NULL;
-}
-
-XYZEmail :: XYZEmail( XYZEmail_t * impl )
-{
-	mImpl = impl;
-	mOwner = 0;
-}
-
-XYZEmail :: XYZEmail( const XYZEmail & other )
-{
-	mImpl = NULL;
-	operator=( other );
-}
-
-XYZEmail & XYZEmail :: operator=( const XYZEmail & other )
-{
-	if( NULL != mImpl )
-	{
-		XYZAddrbookPickle::freeFields( *mImpl );
-		free( mImpl );
-		mImpl = NULL;
-	}
-
-	mImpl = (XYZEmail_t*)calloc( sizeof( XYZEmail_t ), 1 );
-	mOwner = 1;
-
-	XYZAddrbookPickle::deepCopy( mImpl, other.mImpl );
-
-	return *this;
-}
-
-void XYZEmail :: copyTo( XYZEmail_t * impl ) const
-{
-	XYZAddrbookPickle::deepCopy( mImpl, impl );
-}
-
-XYZEmail_t * XYZEmail :: getImpl() const
-{
-	return mImpl;
-}
-
-char * XYZEmail :: getType() const
-{
-	return mImpl->mType;
-}
-
-void XYZEmail :: setAddress( const char * mAddress )
-{
-	if( mImpl->mAddress ) free( mImpl->mAddress );
-	mImpl->mAddress = NULL;
-	if( mAddress ) mImpl->mAddress = strdup( mAddress );
-}
-
-const char * XYZEmail :: getAddress() const
-{
-	return mImpl->mAddress;
-}
-
-void XYZEmail :: setNickname( const char * mNickname )
-{
-	if( mImpl->mNickname ) free( mImpl->mNickname );
-	mImpl->mNickname = NULL;
-	if( mNickname ) mImpl->mNickname = strdup( mNickname );
-}
-
-const char * XYZEmail :: getNickname() const
-{
-	return mImpl->mNickname;
-}
-
-//===================================================================
-
-void testDeepCopy()
-{
-	XYZAddrbookPickle pickle( SP_DataPickle::eXml );
-
+	XYZContact org;
+	initContact( org );
 	SP_XmlStringBuffer orgBuffer;
-	XYZContact_t org;
-	{
-		initContact( &org );
-		pickle.pickle( &org, &orgBuffer );
-	}
+	CHECK( 0 == pickle.pickle( org.getImpl(), &orgBuffer ) );
+
+	XYZContact contact( org );
+	XYZEmail * original = org.getEmailList()->getItem( 0 );
+	XYZEmail * copied = contact.getEmailList()->getItem( 0 );
+	CHECK( NULL != original && NULL != copied );
+	CHECK( original->getAddress() != copied->getAddress() );
+	CHECK( org.getName() != contact.getName() );
+	org.setName( "changed" );
+	original->setAddress( "changed" );
+	CHECK( sameText( contact.getName(), "foobar" ) );
+	CHECK( sameText( copied->getAddress(), addresses[0] ) );
 
 	SP_XmlStringBuffer contactBuffer;
-	XYZContact_t contact;
-	{
-		pickle.deepCopy( &org, &contact );
-		pickle.pickle( &contact, &contactBuffer );
+	CHECK( 0 == pickle.pickle( contact.getImpl(), &contactBuffer ) );
+	CHECK( 0 < orgBuffer.getSize() && orgBuffer.getSize() == contactBuffer.getSize() );
+	CHECK( 0 == memcmp( orgBuffer.getBuffer(), contactBuffer.getBuffer(), orgBuffer.getSize() ) );
+}
+
+static void checkEmailList( XYZEmail_Fake_Vector & list, const char * const expected[], int count )
+{
+	printf( "count %d\n", list.getCount() );
+	CHECK( count == list.getCount() );
+	for( int i = 0; i < count; i++ ) {
+		XYZEmail * item = list.getItem( i );
+		CHECK( NULL != item && sameText( item->getAddress(), expected[i] ) );
+		printf( "#%d: %s\n", i, item->getAddress() );
 	}
-
-	assert( 0 == memcmp( orgBuffer.getBuffer(), contactBuffer.getBuffer(), orgBuffer.getSize() ) );
-
-	pickle.freeFields( contact );
-	pickle.freeFields( org );
 }
 
 void testVector()
 {
-	XYZAddrbookPickle pickle( SP_DataPickle::eXml );
+	XYZContact org;
+	initContact( org );
+	XYZEmail_Fake_Vector & emails = *org.getEmailList();
+	checkEmailList( emails, addresses, 2 );
 
-	XYZContact_t org;
-	initContact( &org );
+	XYZEmail school;
+	school.setAddress( addresses[2] );
+	CHECK( 0 == emails.append( &school ) );
+	checkEmailList( emails, addresses, 3 );
 
-	SP_DPVector<XYZEmail_t, XYZEmail> emailList( & org.mEmailList, & org.mEmailCount, 0 );
-
-	printf( "count %d\n", emailList.getCount() );
-	for( int i = 0; i < emailList.getCount(); i++ ) {
-		printf( "#%d: %s\n", i, emailList.getItem(i)->getAddress() );
-	}
-
-	XYZEmail email;
-	email.setAddress( "school <school@foo.bar>" );
-
-	emailList.append( &email );
-
-	printf( "count %d\n", emailList.getCount() );
-	for( int i = 0; i < emailList.getCount(); i++ ) {
-		printf( "#%d: %s\n", i, emailList.getItem(i)->getAddress() );
-	}
-
-	pickle.freeFields( org );
-
-	{
-		printf( "test array\n" );
-
-		XYZEmail_t tmpList[2];
-		SP_DPVector<XYZEmail_t, XYZEmail> tmpVector( (XYZEmail_t**)&tmpList, NULL, 2 );
-
-		for( int i = 0; i < 3; i++ ) {
-			int ret = tmpVector.append( &email );
-			if( 0 != ret ) {
-				printf( "#%d append %d\n", i, ret );
-			}
-		}
-
-		printf( "count %d\n", tmpVector.getCount() );
-	}
+	// No generated field is a fixed Email array; only this fixture needs backing slots.
+	printf( "test array\n" );
+	XYZEmail_t slots[2] = {};
+	XYZEmail_t * backing = slots;
+	XYZEmail_Fake_Vector fixed( &backing, NULL, 2 );
+	CHECK( 0 == fixed.append( emails.getItem( 0 ) ) );
+	CHECK( 0 == fixed.append( emails.getItem( 1 ) ) );
+	int ret = fixed.append( &school );
+	printf( "#2 append %d\n", ret );
+	CHECK( 0 != ret );
+	checkEmailList( fixed, addresses, 2 );
+	// The vector borrows the slots. Release their only owned strings via the views.
+	for( int i = 0; i < fixed.getCount(); i++ ) fixed.getItem( i )->setAddress( NULL );
 }
 
 int main( int argc, char * argv[] )
@@ -376,33 +231,18 @@ int main( int argc, char * argv[] )
 	}
 
 	int type = atoi( argv[1] );
+	int codec = SP_DataPickle::eXml;
+	if( 1 == type ) codec = SP_DataPickle::eXmlRpc;
+	if( 2 == type ) codec = SP_DataPickle::eJson;
+	if( 3 == type ) codec = SP_DataPickle::eProtoBuf;
+	XYZAddrbookPickle pickle( codec );
 
-	//SP_DPMetaUtils::dump( gXYZAddrbookMetaInfo );
-
-	XYZAddrbookPickle xmlPickle( SP_DataPickle::eXml );
-	XYZAddrbookPickle xmlRpcPickle( SP_DataPickle::eXmlRpc );
-	XYZAddrbookPickle jsonPickle( SP_DataPickle::eJson );
-	XYZAddrbookPickle pbPickle( SP_DataPickle::eProtoBuf );
-
-	XYZAddrbookPickle * pickle = &xmlPickle;
-	if( 1 == type ) pickle = &xmlRpcPickle;
-	if( 2 == type ) pickle = &jsonPickle;
-	if( 3 == type ) pickle = &pbPickle;
-
-#if 0
 	testEmail( pickle );
-
 	testPhoneNumber( pickle );
-
 	testContact( pickle );
-
-	testUnpickle( pickle );
-
-	testDeepCopy();
-#endif
-
+	testDeepCopy( pickle );
 	testVector();
+	testUnpickle( pickle );
 
 	return 0;
 }
-

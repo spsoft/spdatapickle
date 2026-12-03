@@ -1,0 +1,6 @@
+<metainfo prefix="XYZ" service="invalid">
+	<struct name="Broken">
+		<field id="1" name="Items" type="*Missing" referto="Count" />
+		<field id="2" name="Count" type="int32" />
+	</struct>
+</metainfo>

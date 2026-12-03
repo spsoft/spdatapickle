@@ -113,14 +113,15 @@ int SP_JsonPickle :: pickleBaseType( void * structure, SP_DPMetaStruct_t * metaS
 	if( field->mIsPtr ) {
 		if( field->mArraySize <= 0 ) ptr = *(void**)ptr;
 
-		if( eTypeSPDPChar == field->mType ) {
+		if( eTypeSPDPChar == field->mType || eTypeSPDPFixedBytes == field->mType ) {
 			buffer->append( '"' );
 
-			if( '\0' == field->mReferTo[0] ) {
+			if( eTypeSPDPChar == field->mType && '\0' == field->mReferTo[0] ) {
 				SP_JsonCodec::encode( (char*)ptr, buffer );
 			} else {
-				int referCount = SP_DPMetaUtils::getReferCount( structure, metaStruct, field );
-				SP_DPBase64EncodedBuffer b64buffer( ptr, referCount );
+				int referCount = eTypeSPDPFixedBytes == field->mType ? field->mArraySize :
+						SP_DPMetaUtils::getReferCount( structure, metaStruct, field );
+				SP_DPBase64EncodedBuffer b64buffer( ptr, referCount, eTypeSPDPFixedBytes == field->mType );
 				buffer->append( b64buffer.getBuffer(), b64buffer.getLength() );
 			}
 			buffer->append( '"' );
@@ -286,6 +287,10 @@ int SP_JsonPickle :: unpickleBaseType( SP_JsonNode * root, SP_DPMetaStruct_t * m
 	void * ptr = base + field->mOffset;
 
 	if( field->mIsPtr ) {
+		if( eTypeSPDPFixedBytes == field->mType ) {
+			SP_JsonHandle data( root );
+			return SP_DPBase64DecodedBuffer::decodeFixed( data.toString() ? data.toString()->getValue() : NULL, ptr, field->mArraySize );
+		}
 		if( eTypeSPDPChar == field->mType ) {
 			SP_JsonHandle nodeHandle( root );
 			const char * cdata = nodeHandle.toString()->getValue();
