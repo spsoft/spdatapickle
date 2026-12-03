@@ -4,6 +4,7 @@
  */
 
 #include <string.h>
+#include <ctype.h>
 
 #include "spdpsyntax.hpp"
 
@@ -45,6 +46,7 @@ SP_DPSyntaxField :: SP_DPSyntaxField()
 	mId = 0;
 	mIsRequired = 1;
 	mIsReferred = 0;
+	mFixedBytes = false;
 
 	SP_DP_MEMSET(mType);
 	SP_DP_MEMSET(mReferTo);
@@ -152,6 +154,38 @@ SP_DPSyntaxField * SP_DPSyntaxStruct :: findField( const char * name )
 
 //=========================================================
 
+SP_DPSyntaxFunction :: SP_DPSyntaxFunction()
+{
+	SP_DP_MEMSET(mRequestType);
+	SP_DP_MEMSET(mResponseType);
+}
+
+SP_DPSyntaxFunction :: ~SP_DPSyntaxFunction()
+{
+}
+
+void SP_DPSyntaxFunction :: setRequestType( const char * type )
+{
+	SP_DP_STRCPY(mRequestType,type);
+}
+
+const char * SP_DPSyntaxFunction :: getRequestType() const
+{
+	return mRequestType;
+}
+
+void SP_DPSyntaxFunction :: setResponseType( const char * type )
+{
+	SP_DP_STRCPY(mResponseType,type);
+}
+
+const char * SP_DPSyntaxFunction :: getResponseType() const
+{
+	return mResponseType;
+}
+
+//=========================================================
+
 SP_DPSyntaxTree :: SP_DPSyntaxTree()
 {
 	SP_DP_MEMSET(mPrefix);
@@ -191,5 +225,10 @@ const char * SP_DPSyntaxTree :: getPrefix() const
 SP_DPSyntaxStructVector * SP_DPSyntaxTree :: getStructList()
 {
 	return &mStructList;
+}
+
+SP_DPSyntaxFunctionVector * SP_DPSyntaxTree :: getFunctionList()
+{
+	return &mFunctionList;
 }
 

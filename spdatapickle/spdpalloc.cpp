@@ -135,7 +135,9 @@ int SP_DPAlloc :: copyBaseType( const void * src, int srcSize, SP_DPMetaStruct_t
 	char * destPtr = destBase + field->mOffset;
 
 	if( field->mIsPtr ) {
-		if( eTypeSPDPChar == field->mType ) {
+		if( eTypeSPDPFixedBytes == field->mType ) {
+			memcpy( destPtr, srcPtr, field->mArraySize );
+		} else if( eTypeSPDPChar == field->mType ) {
 			if( '\0' == field->mReferTo[0] ) {
 				if( field->mArraySize > 0 ) {
 					memcpy( destPtr, srcPtr, field->mArraySize );

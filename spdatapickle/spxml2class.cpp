@@ -4,6 +4,8 @@
  */
 
 #include <stdio.h>
+#include <string.h>
+#include <errno.h>
 
 #include "spdpxml.hpp"
 #include "spdpsyntax.hpp"
@@ -50,32 +52,51 @@ int main( int argc, char * argv[] )
 	const char * outputDir = argv[2];
 
 	SP_DPSyntaxTree syntaxTree;
-	SP_DPXmlUtils::parse( xmlFile, &syntaxTree );
+	if( 0 != SP_DPXmlUtils::parse( xmlFile, &syntaxTree ) ) {
+		fprintf( stderr, "spxml2class: Failed to parse %s\n", xmlFile );
+		return 1;
+	}
 
 	SP_DPNameRender nameRender( syntaxTree.getPrefix() );
 	SP_DPClassCodeRender codeRender( &nameRender );
+	if( 0 != codeRender.validate( &syntaxTree, stderr ) ) {
+		fprintf( stderr, "spxml2class: Validation failed for %s\n", xmlFile );
+		return 1;
+	}
 
 	char filename[ 256 ] = { 0 }, tmp[ 128 ] = { 0 };
-	nameRender.getClassFileName( syntaxTree.getName(), tmp, sizeof( tmp ) );
+	if( syntaxTree.isBuiltin() ) {
+		snprintf( tmp, sizeof( tmp ), "spdpbuiltinclass" );
+	} else {
+		nameRender.getClassFileName( syntaxTree.getName(), tmp, sizeof( tmp ) );
+	}
 
 	// header file
 	{
 		snprintf( filename, sizeof( filename ), "%s/%s.hpp", outputDir, tmp );
 		FILE * fp = fopen( filename, "w" );
+		if( NULL == fp ) {
+			fprintf( stderr, "spxml2class: Cannot open %s: %s\n", filename, strerror( errno ) );
+			return 1;
+		}
 		codeRender.generateHeader( &syntaxTree, fp );
 		fclose( fp );
 
-		printf( "spxml2struct: Build %s ... done\n", filename );
+		printf( "spxml2class: Build %s ... done\n", filename );
 	}
 
 	// cpp file
 	{
 		snprintf( filename, sizeof( filename ), "%s/%s.cpp", outputDir, tmp );
 		FILE * fp = fopen( filename, "w" );
+		if( NULL == fp ) {
+			fprintf( stderr, "spxml2class: Cannot open %s: %s\n", filename, strerror( errno ) );
+			return 1;
+		}
 		codeRender.generateCpp( &syntaxTree, fp );
 		fclose( fp );
 
-		printf( "spxml2struct: Build %s ... done\n", filename );
+		printf( "spxml2class: Build %s ... done\n", filename );
 	}
 
 	//printSyntaxTree( &syntaxTree );

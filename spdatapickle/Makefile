@@ -3,8 +3,7 @@
 
 CC = gcc
 AR = ar cru
-CFLAGS = -Wall -D_REENTRANT -D_GNU_SOURCE -g -fPIC
-SOFLAGS = -shared
+CFLAGS = -std=c++03 -Wall -march=native
 LDFLAGS = -lstdc++
 
 LINKER = $(CC)
@@ -13,52 +12,70 @@ RM = /bin/rm -f
 
 #--------------------------------------------------------------------
 
-CFLAGS += -I../
-LDFLAGS += -L../spxml/ -lspxml -L../spjson/ -lspjson
+CFLAGS += -I../ -I../spjson
+LDFLAGS += -L../spxml/ -lspxml -L../spjson/spjson/ -lspjson
 
 LIBOBJS = spdpbase64.o spdpmetainfo.o spdpalloc.o spdpmetautils.o \
 		spdatapickle.o spxmlpickle.o spjsonpickle.o sppbpickle.o \
 		spxmlrpcpickle.o spdpbuiltin.o spdpbuiltinclass.o
 
-TARGET =  libspdatapickle.so libspdatapickle.a \
+TARGET =  libspdatapickle.a \
 		spxml2struct spxml2class testaddrbook testbenchmark
 
 #--------------------------------------------------------------------
 
 all: $(TARGET)
 
-libspdatapickle.so: $(LIBOBJS)
-	$(LINKER) $(SOFLAGS) $^ -o $@
-
 libspdatapickle.a: $(LIBOBJS)
 	$(AR) $@ $^
 
 spxml2struct: spxml2struct.o spdpxml.o spdpsyntax.o spdpname.o spdpcode.o
-	$(LINKER) $(LDFLAGS) $^ -L. -lspdatapickle -o $@
+	$(LINKER) $^ -L../spxml -lspxml -lstdc++ -o $@
 
 spxml2class: spxml2class.o spdpxml.o spdpsyntax.o spdpname.o spdpclasscode.o
-	$(LINKER) $(LDFLAGS) $^ -L. -lspdatapickle -o $@
+	$(LINKER) $^ -L../spxml -lspxml -lstdc++ -o $@
 
-testaddrbook: dp_xyzaddrbookstruct.o testaddrbook.o dp_xyzaddrbookclass.o
-	$(LINKER) $(LDFLAGS) $^ -static -L. -lspdatapickle -lspxml -lspjson -lstdc++ -lm -o $@
+spdpbuiltin.cpp: builtin.xml spxml2struct
+	./spxml2struct $< .
 
-testbenchmark: dp_xyzbenchmarkstruct.o testbenchmark.o
-	$(LINKER) $(LDFLAGS) $^ -static -L. -lspdatapickle -lspxml -lspjson -lstdc++ -lm -o $@
+spdpbuiltinclass.cpp: builtin.xml spxml2class
+	./spxml2class $< .
 
-dp_xyzaddrbookstruct.o: dp_xyzaddrbookstruct.cpp
+# Each generator writes a pair. Serialize recovery of a missing header
+# behind its .cpp so parallel builds never invoke it twice for the pair.
+spdpbuiltin.hpp: spdpbuiltin.cpp
+	@test -f $@ || ./spxml2struct builtin.xml .
+spdpbuiltinclass.hpp: spdpbuiltinclass.cpp
+	@test -f $@ || ./spxml2class builtin.xml .
 
-dp_xyzaddrbookstruct.cpp: addrbook.xml
-	@(LD_LIBRARY_PATH=$(LD_LIBRARY_PATH):../spxml/:../spjson; ./spxml2struct $^ .)
+$(LIBOBJS): spdpbuiltin.hpp spdpbuiltinclass.hpp
+spxml2struct.o spxml2class.o spdpsyntax.o spdpxml.o spdpcode.o spdpname.o spdpclasscode.o: spdpsyntax.hpp
 
-dp_xyzaddrbookclass.o: dp_xyzaddrbookclass.cpp
+testaddrbook: dp_xyzaddrbookstruct.o testaddrbook.o dp_xyzaddrbookclass.o libspdatapickle.a
+	$(LINKER) $^ $(LDFLAGS) -o $@
 
-dp_xyzaddrbookclass.cpp: addrbook.xml
-	@(LD_LIBRARY_PATH=$(LD_LIBRARY_PATH):../spxml/:../spjson; ./spxml2class $^ .)
+testbenchmark: dp_xyzbenchmarkstruct.o testbenchmark.o libspdatapickle.a
+	$(LINKER) $^ $(LDFLAGS) -o $@
 
-dp_xyzbenchmarkstruct.o: dp_xyzbenchmarkstruct.cpp
+testaddrbook.o dp_xyzaddrbookclass.o: dp_xyzaddrbookclass.hpp dp_xyzaddrbookstruct.hpp
+$(LIBOBJS) testaddrbook.o: spdpmetainfo.hpp
+dp_xyzaddrbookstruct.o dp_xyzbenchmarkstruct.o dp_xyzaddrbookclass.o testbenchmark.o testaddrbook.o: spdpbuiltin.hpp spdpbuiltinclass.hpp
 
-dp_xyzbenchmarkstruct.cpp: benchmark.xml
-	@(LD_LIBRARY_PATH=$(LD_LIBRARY_PATH):../spxml/:../spjson; ./spxml2struct $^ .)
+testbenchmark.o: dp_xyzbenchmarkstruct.cpp
+
+dp_xyzaddrbookstruct.hpp: dp_xyzaddrbookstruct.cpp
+	@test -f $@ || ./spxml2struct addrbook.xml .
+dp_xyzaddrbookclass.hpp: dp_xyzaddrbookclass.cpp
+	@test -f $@ || ./spxml2class addrbook.xml .
+
+dp_xyzaddrbookstruct.cpp: addrbook.xml spxml2struct
+	./spxml2struct $< .
+
+dp_xyzaddrbookclass.cpp: addrbook.xml spxml2class
+	./spxml2class $< .
+
+dp_xyzbenchmarkstruct.cpp: benchmark.xml spxml2struct
+	./spxml2struct $< .
 
 clean:
 	@( $(RM) *.o vgcore.* core core.* $(TARGET) dp_*.?pp )
@@ -70,5 +87,5 @@ clean:
 	$(CC) $(CFLAGS) -c $^ -o $@	
 
 %.o : %.cpp
-	$(CC) $(CFLAGS) -c $^ -o $@	
+	$(CC) $(CFLAGS) -c $< -o $@
 

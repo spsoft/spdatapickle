@@ -56,6 +56,7 @@ int SP_DPNameRender :: isBuiltinType( const char * type )
 		"SP_DPUInt32List",
 		"SP_DPInt64List",
 		"SP_DPUInt64List",
+		"SP_DPRpcError",
 		NULL
 	};
 
@@ -135,6 +136,7 @@ const char * SP_DPNameRender :: getTypeRawName( const char * type, char * name, 
 		{ "SP_DPUInt32List", "SP_DPUInt32List_t" },
 		{ "SP_DPInt64List",  "SP_DPInt64List_t" },
 		{ "SP_DPUInt64List", "SP_DPUInt64List_t" },
+		{ "SP_DPRpcError",   "SP_DPRpcError_t" },
 
 		{ NULL, NULL }
 	};
@@ -235,6 +237,7 @@ const char * SP_DPNameRender :: getTypeEnum( const char * type, char * name, int
 		{ "SP_DPUInt32List", "eTypeSP_DPUInt32List" },
 		{ "SP_DPInt64List",  "eTypeSP_DPInt64List" },
 		{ "SP_DPUInt64List", "eTypeSP_DPUInt64List" },
+		{ "SP_DPRpcError",   "eTypeSP_DPRpcError" },
 
 		{ NULL, NULL }
 	};
@@ -303,6 +306,7 @@ const char * SP_DPNameRender :: getStructBaseName( const char * type, char * str
 		"SP_DPUInt32List",
 		"SP_DPInt64List",
 		"SP_DPUInt64List",
+		"SP_DPRpcError",
 		NULL
 	};
 

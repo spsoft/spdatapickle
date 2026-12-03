@@ -41,6 +41,9 @@ public:
 	void setArraySize( int arraySize );
 	int getArraySize() const;
 
+	void setFixedBytes( bool bytes ) { mFixedBytes = bytes; }
+	bool isFixedBytes() const { return mFixedBytes; }
+
 	void setReferTo( const char * referTo );
 	const char * getReferTo() const;
 
@@ -54,6 +57,7 @@ private:
 	int mId;
 	char mType[ 128 ];
 	int mArraySize;
+	bool mFixedBytes;
 	char mReferTo[ 128 ];
 	int mIsRequired;
 	int mIsReferred;
@@ -77,6 +81,25 @@ private:
 
 typedef std::vector<SP_DPSyntaxStruct> SP_DPSyntaxStructVector;
 
+class SP_DPSyntaxFunction : public SP_DPSyntaxNode
+{
+public:
+	SP_DPSyntaxFunction();
+	~SP_DPSyntaxFunction();
+
+	void setRequestType( const char * type );
+	const char * getRequestType() const;
+
+	void setResponseType( const char * type );
+	const char * getResponseType() const;
+
+private:
+	char mRequestType[ 128 ];
+	char mResponseType[ 128 ];
+};
+
+typedef std::vector<SP_DPSyntaxFunction> SP_DPSyntaxFunctionVector;
+
 class SP_DPSyntaxTree : public SP_DPSyntaxNode
 {
 public:
@@ -93,10 +116,13 @@ public:
 
 	SP_DPSyntaxStructVector * getStructList();
 
+	SP_DPSyntaxFunctionVector * getFunctionList();
+
 private:
 	char mDefineFile[ 128 ];
 	char mPrefix[ 128 ];
 	SP_DPSyntaxStructVector mStructList;
+	SP_DPSyntaxFunctionVector mFunctionList;
 };
 
 #endif

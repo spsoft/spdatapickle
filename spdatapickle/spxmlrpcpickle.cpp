@@ -119,8 +119,8 @@ int SP_XmlRpcPickle :: pickleBaseType( void * structure, SP_DPMetaStruct_t * met
 	if( field->mIsPtr ) {
 		if( field->mArraySize <= 0 ) ptr = *(void**)ptr;
 
-		if( eTypeSPDPChar == field->mType ) {
-			if( '\0' == field->mReferTo[0] ) {
+		if( eTypeSPDPChar == field->mType || eTypeSPDPFixedBytes == field->mType ) {
+			if( eTypeSPDPChar == field->mType && '\0' == field->mReferTo[0] ) {
 				buffer->append( "<string>" );
 
 				SP_XmlStringCodec::encode( "iso-8859-1", (char*)ptr, buffer );
@@ -129,8 +129,9 @@ int SP_XmlRpcPickle :: pickleBaseType( void * structure, SP_DPMetaStruct_t * met
 			} else {
 				buffer->append( "<base64>" );
 
-				int referCount = SP_DPMetaUtils::getReferCount( structure, metaStruct, field );
-				SP_DPBase64EncodedBuffer b64buffer( ptr, referCount );
+				int referCount = eTypeSPDPFixedBytes == field->mType ? field->mArraySize :
+						SP_DPMetaUtils::getReferCount( structure, metaStruct, field );
+				SP_DPBase64EncodedBuffer b64buffer( ptr, referCount, eTypeSPDPFixedBytes == field->mType );
 				buffer->append( b64buffer.getBuffer(), b64buffer.getLength() );
 
 				buffer->append( "</base64>" );
@@ -392,9 +393,19 @@ int SP_XmlRpcPickle :: unpickleBaseType( SP_XmlElementNode * root, SP_DPMetaStru
 	void * ptr = base + field->mOffset;
 
 	if( field->mIsPtr ) {
+		if( eTypeSPDPFixedBytes == field->mType ) {
+			SP_XmlHandle data = SP_XmlHandle( root ).getChild( "base64" ).getChild(0);
+			return SP_DPBase64DecodedBuffer::decodeFixed( data.toCData() ? data.toCData()->getText() : NULL, ptr, field->mArraySize );
+		}
 		if( eTypeSPDPChar == field->mType ) {
 			SP_XmlHandle nodeHandle( root );
 			SP_XmlHandle cdataHandle = nodeHandle.getElement(0).getChild(0);
+			// An empty inline string is serialized as an element without CDATA.
+			if( NULL == cdataHandle.toNode() && field->mArraySize > 0 ) {
+				*(char*)ptr = '\0';
+				return 0;
+			}
+			if( !cdataHandle.toCData() ) return -1;
 			const char * cdata = cdataHandle.toCData()->getText();
 
 			if( '\0' == field->mReferTo[0] ) {

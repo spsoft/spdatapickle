@@ -1,0 +1,17 @@
+<metainfo prefix="XYZ" service="special">
+	<struct name="Holder">
+		<field id="1" name="Impl" type="int32" />
+		<field id="2" name="Error" type="SP_DPRpcError" />
+		<field id="3" name="Label" type="char" arraysize="5" format="text" />
+		<field id="4" name="Token" type="char" arraysize="5" format="bytes" />
+		<field id="5" name="Payload" type="*char" referto="Length" />
+		<field id="6" name="Length" type="int32" />
+		<field id="7" name="NumberCount" type="int32" />
+		<field id="8" name="Numbers" type="*int32" referto="NumberCount" />
+		<field id="9" name="Count" type="int32" />
+	</struct>
+	<function name="getHolder">
+		<request type="SP_DPString" />
+		<response type="Holder" />
+	</function>
+</metainfo>
